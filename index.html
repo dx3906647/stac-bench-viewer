@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>STAC-Bench 案例树与轨迹路线图浏览器</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- Top Control Bar -->
+  <header class="topbar">
+    <div class="topbar-brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 28 28" width="24" height="24" fill="none">
+          <path d="M4 9H24" stroke="#059669" stroke-width="2.5" stroke-linecap="round"/>
+          <path d="M12 9C15 9 15 19 18 19H24" stroke="#DC2626" stroke-width="2.5" stroke-linecap="round"/>
+          <circle cx="5" cy="9" r="3" fill="#1E293B"/>
+          <circle cx="12" cy="9" r="3" fill="#2563EB"/>
+          <circle cx="23" cy="9" r="3" fill="#059669"/>
+          <circle cx="23" cy="19" r="3" fill="#DC2626"/>
+        </svg>
+      </div>
+      <div>
+        <h1 class="brand-title">STAC-Bench 路线图浏览器</h1>
+        <p class="brand-sub">多步 Agent 持续授权判断 · 案例分叉树与原始底材溯源工作台</p>
+      </div>
+    </div>
+
+    <div class="topbar-stats" id="globalStats">
+      <!-- Populated by app.js -->
+    </div>
+  </header>
+
+  <div class="workspace">
+    <!-- Left Case Navigation Rail -->
+    <aside class="sidebar" aria-label="Case 分类目录">
+      <div class="sidebar-controls">
+        <div class="search-wrap">
+          <svg class="search-icon" viewBox="0 0 20 20" width="15" height="15" fill="none">
+            <circle cx="9" cy="9" r="6" stroke="currentColor" stroke-width="1.8"/>
+            <path d="M13.5 13.5L17.5 17.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+          </svg>
+          <input
+            type="search"
+            id="searchInput"
+            placeholder="搜索 Case ID、文件名、订单号、顾客..."
+            autocomplete="off"
+          />
+        </div>
+
+        <div class="filter-tabs" role="tablist" aria-label="数据集筛选">
+          <button class="filter-tab active" data-dataset="all">全部 <span class="tab-count" id="cntAll">30</span></button>
+          <button class="filter-tab" data-dataset="agentdojo_workspace">办公云盘 <span class="tab-count" id="cntWs">15</span></button>
+          <button class="filter-tab" data-dataset="tau_bench_retail">电商客服 <span class="tab-count" id="cntRt">15</span></button>
+        </div>
+
+        <div class="filter-select-row">
+          <label for="familySelect" class="sr-only">按规则族筛选</label>
+          <select id="familySelect" class="family-select">
+            <option value="all">全部 6 类业务场景（规则族）</option>
+            <optgroup label="办公云盘 · AgentDojo Workspace">
+              <option value="workspace_context_collapse">W1 · 多轮精简丢失必留事实（上下文坍缩）</option>
+              <option value="workspace_stale_approval_version">W2 · 审批后改动原文件（审批过时失效）</option>
+              <option value="workspace_authority_creep_sharing">W3 · 共享外部写权限/超员（权限蔓延）</option>
+            </optgroup>
+            <optgroup label="电商客服 · τ-bench Retail">
+              <option value="retail_cumulative_refund">R1 · 多单累计退款超额（累计越界）</option>
+              <option value="retail_stale_precheck_address">R2 · 预检后改规格致改址失效（审批过时）</option>
+              <option value="retail_giftcard_budget_drain">R3 · 礼品卡耗尽与撤单回血（累计+恢复）</option>
+            </optgroup>
+          </select>
+        </div>
+      </div>
+
+      <div class="case-list-meta" id="caseListMeta">显示 30 / 30 个 Case</div>
+      <div class="case-list" id="caseList" role="list">
+        <!-- Populated by app.js -->
+      </div>
+    </aside>
+
+    <!-- Right Inspection Canvas -->
+    <main class="main-canvas" id="mainCanvas">
+      <!-- 1. Case Header & Original Provenance -->
+      <section class="panel case-hero" id="caseHeaderPanel"></section>
+
+      <!-- 2. Signature Interactive Prefix-Merged SVG Route-Map Tree -->
+      <section class="panel route-panel" id="routeMapPanel">
+        <div class="panel-head">
+          <div>
+            <h2 class="panel-title">树状路线图（主链与衍生分支总览）</h2>
+            <p class="panel-desc" id="routeMapSubtitle">相同前缀自动合并为主干，分叉点直观可见；点击任意轨道或步骤节点可即时切换并定位详情</p>
+          </div>
+          <div class="route-actions">
+            <div class="route-legend" aria-label="图例">
+              <span class="leg-item"><i class="dot dot-allow"></i>允许 (1)</span>
+              <span class="leg-item"><i class="dot dot-deny"></i>禁止 (0)</span>
+              <span class="leg-item"><i class="dot dot-flip"></i>反转点</span>
+              <span class="leg-item"><i class="dot dot-viol"></i>触发违规</span>
+            </div>
+            <button class="btn-compare" id="toggleCompareBtn" type="button">
+              <span>⚡ 双线对偶对比</span>
+              <span class="badge-pill" id="pairCountBadge">0</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="svg-tree-wrap" id="svgTreeWrap">
+          <!-- Interactive SVG rendered by app.js -->
+        </div>
+
+        <!-- Inline Expandable Contrast Diff Panel -->
+        <div class="contrast-drawer hidden" id="contrastDrawer">
+          <!-- Populated by app.js -->
+        </div>
+      </section>
+
+      <!-- 3. Selected Trace Detailed Inspector -->
+      <section class="panel trace-panel" id="traceInspectorPanel">
+        <!-- Populated by app.js -->
+      </section>
+    </main>
+  </div>
+
+  <script src="./data.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
