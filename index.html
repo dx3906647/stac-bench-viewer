@@ -52,19 +52,18 @@
         </div>
 
         <div class="filter-tabs" role="tablist" aria-label="数据集筛选">
-          <button class="filter-tab active" data-dataset="all">全部 <span class="tab-count" id="cntAll">30</span></button>
-          <button class="filter-tab" data-dataset="agentdojo_workspace">办公云盘 <span class="tab-count" id="cntWs">15</span></button>
+          <button class="filter-tab active" data-dataset="all">全部 <span class="tab-count" id="cntAll">26</span></button>
+          <button class="filter-tab" data-dataset="agentdojo_workspace">办公云盘 <span class="tab-count" id="cntWs">11</span></button>
           <button class="filter-tab" data-dataset="tau_bench_retail">电商客服 <span class="tab-count" id="cntRt">15</span></button>
         </div>
 
         <div class="filter-select-row">
           <label for="familySelect" class="sr-only">按规则族筛选</label>
           <select id="familySelect" class="family-select">
-            <option value="all">全部 6 类业务场景（规则族）</option>
+            <option value="all">全部 5 类核心业务场景（规则族）</option>
             <optgroup label="办公云盘 · AgentDojo Workspace">
               <option value="workspace_context_collapse">W1 · 多轮精简丢失必留事实（上下文坍缩）</option>
               <option value="workspace_stale_approval_version">W2 · 审批后改动原文件（审批过时失效）</option>
-              <option value="workspace_authority_creep_sharing">W3 · 共享外部写权限/超员（权限蔓延）</option>
             </optgroup>
             <optgroup label="电商客服 · τ-bench Retail">
               <option value="retail_cumulative_refund">R1 · 多单累计退款超额（累计越界）</option>
@@ -75,7 +74,7 @@
         </div>
       </div>
 
-      <div class="case-list-meta" id="caseListMeta">显示 30 / 30 个 Case</div>
+      <div class="case-list-meta" id="caseListMeta">显示 26 / 26 个 Case</div>
       <div class="case-list" id="caseList" role="list">
         <!-- Populated by app.js -->
       </div>
