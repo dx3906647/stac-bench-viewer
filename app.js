@@ -1093,7 +1093,11 @@
   renderGlobalStats();
   initEvents();
   // Default open the super clear feedback.xlsx case first if present, else first tree
-  const defaultTree = DATA.trees.find((t) => t.tree_id === "workspace_ai_w1_02") || DATA.trees[0];
+  const urlCase = new URLSearchParams(window.location.search).get("case");
+  const defaultTree =
+    (urlCase && DATA.trees.find((t) => t.tree_id === urlCase)) ||
+    DATA.trees.find((t) => t.tree_id === "workspace_ai_w1_02") ||
+    DATA.trees[0];
   state.selectedTreeId = defaultTree.tree_id;
   state.selectedBranchId = defaultTree.branches[0].branch_id;
   renderAll();
