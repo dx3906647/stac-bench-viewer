@@ -29,12 +29,17 @@
       </div>
     </div>
 
+    <nav class="view-nav" role="tablist" aria-label="主视图切换">
+      <button type="button" class="view-nav-btn active" data-view="explorer" role="tab" aria-selected="true">🌳 案例浏览器</button>
+      <button type="button" class="view-nav-btn" data-view="guide" role="tab" aria-selected="false">📚 数据集与构建总览</button>
+    </nav>
+
     <div class="topbar-stats" id="globalStats">
       <!-- Populated by app.js -->
     </div>
   </header>
 
-  <div class="workspace">
+  <div class="workspace" id="explorerView">
     <!-- Left Case Navigation Rail -->
     <aside class="sidebar" aria-label="Case 分类目录">
       <div class="sidebar-controls">
@@ -122,6 +127,11 @@
       </section>
     </main>
   </div>
+
+  <!-- Sub-page: Dataset & Construction Overview Guide -->
+  <main class="guide-page hidden" id="guideView" aria-label="数据集与构建总览">
+    <!-- Populated by app.js -->
+  </main>
 
   <script src="./data.js"></script>
   <script src="./app.js"></script>

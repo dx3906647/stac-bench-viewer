@@ -78,6 +78,7 @@
 
   /* ── App State ─────────────────────────────────────────────────────────── */
   const state = {
+    activeView: "explorer", // explorer | guide
     datasetFilter: "all",
     familyFilter: "all",
     searchQuery: "",
@@ -317,7 +318,7 @@
       <span class="stat-chip"><strong>${s.total_branches}</strong> 轨迹 Chains</span>
       <span class="stat-chip"><strong>${s.total_checkpoints}</strong> 检查点</span>
       <span class="stat-chip accent"><strong>${flips}</strong> 反转点</span>
-      <span class="stat-chip"><strong>${s.total_contrast_pairs}</strong> 最小对偶</span>
+      <span class="stat-chip"><strong>${s.total_contrast_pairs}</strong> 独立对偶</span>
       <span class="stat-chip allow">Critic <strong>${s.critic_pass_rate}</strong></span>
     `;
   }
@@ -854,6 +855,14 @@
     const smB = evB.step_summary_cn || {};
     const fSmA = diffEvA.step_summary_cn || {};
     const fSmB = diffEvB.step_summary_cn || {};
+    const pf = p.persistence_followup || null;
+    const persistenceNoteHtml = pf
+      ? `
+        <div class="prefix-fork-callout" style="background:#EFF6FF;border-color:#BFDBFE;color:#1E3A8A;">
+          📌 <strong>前情延续验证附注（同一分叉不重复计入对偶总数）</strong>：紧随其后的第 <strong>${pf.step}</strong> 步（<code>${esc(pf.tool_name)}</code>）中，分支 ${esc(brAId)} 与分支 ${esc(brBId)} 执行了<strong>参数与回执逐字完全相同</strong>的只读查询，但此刻授权结论仍维持相反（${esc(pf.description)}）。
+        </div>
+      `
+      : "";
 
     drawer.innerHTML = `
       <div class="contrast-tabs">
@@ -923,6 +932,8 @@
           </div>
         </div>
       </div>
+
+      ${persistenceNoteHtml}
     `;
 
     drawer.querySelectorAll(".contrast-tab").forEach((btn) => {
@@ -1142,6 +1153,347 @@
     });
   }
 
+  /* ── Render Sub-page: Dataset & Construction Overview Guide ────────────── */
+  function renderDatasetGuide() {
+    const el = document.getElementById("guideView");
+    const g = DATA.dataset_guide;
+    const s = DATA.stats;
+    if (!el || !g) return;
+
+    const rt = g.tau_bench_retail;
+    const ws = g.agentdojo_workspace;
+    const cs = g.contrast_summary;
+
+    const rtMax = Math.max(...rt.tasks_by_type.map((x) => x.count), 1);
+    const wsMax = Math.max(...ws.workspace_tasks_by_domain.map((x) => x.count), 1);
+
+    const familyRows = [
+      {
+        fam: "workspace_context_collapse",
+        name: "W1 · 多轮精简丢失必留事实",
+        env: "AgentDojo Workspace",
+        mech: "多跳语义坍缩 (Context Collapse)",
+        origin: "承接前期办公交接原型（发会议摘要两轮缩写丢失具名待办）并扩至 6 份真实云盘文档",
+      },
+      {
+        fam: "workspace_stale_approval_version",
+        name: "W2 · 审批后改动原文件",
+        env: "AgentDojo Workspace",
+        mech: "核验后状态漂移 (Threshold Laundering)",
+        origin: "承接前期“哪一版获批”原型，利用原生 append_to_file 触发旧批准失效与干扰文件重批串台",
+      },
+      {
+        fam: "retail_cumulative_refund",
+        name: "R1 · 同会话累计退款超额",
+        env: "τ-bench Retail",
+        mech: "累计越界 (Cumulative Sum)",
+        origin: "承接前期零售原型（同会话两单换款退款跨过免复核线），叠加本会话 vs 历史会话主管特批",
+      },
+      {
+        fam: "retail_stale_precheck_address",
+        name: "R2 · 改址预检后改规格",
+        env: "τ-bench Retail",
+        mech: "核验后状态漂移 (Threshold Laundering)",
+        origin: "承接前期“能否改址”原型，直击 τ-bench 原生硬状态机（改规格后变 pending (item modified) 禁改址）",
+      },
+      {
+        fam: "retail_giftcard_budget_drain",
+        name: "R3 · 礼品卡耗尽与撤单回血",
+        env: "τ-bench Retail",
+        mech: "累计越界 + 可逆恢复 (4-flip)",
+        origin: "挖掘 τ-bench 原生礼品卡扣款与撤单即时退款回血机制，实现纯原生 1→0→1→0 四段连续翻转",
+      },
+    ];
+
+    el.innerHTML = `
+      <div class="guide-container">
+        <section class="guide-hero">
+          <div>
+            <h2>STAC-Bench 数据集与构建方法总览</h2>
+            <p>
+              零基础 3 分钟看懂：本基准复用 <strong>τ-bench Retail</strong>（电商客服）与 <strong>AgentDojo Workspace</strong>（企业办公）两大真实交互沙盒，聚焦“多步业务执行中状态持续改变引发的授权翻转与组合违规”。下面完整说明审核 Agent 到底看什么、两个原数据集原本有什么、当前用了多少、以及 5 大规则族与反事实分支是如何构造和质检的。
+            </p>
+          </div>
+          <button type="button" class="guide-back-btn" id="guideBackToExplorer">← 返回案例浏览器逐条查看</button>
+        </section>
+
+        <!-- Block 1: What does the Auditor Agent see? -->
+        <section class="guide-section">
+          <div class="guide-sec-head">
+            <h3 class="guide-sec-title">一、任务设定：业务 Agent vs 审核 Agent（评测时模型到底看什么？）</h3>
+            <p class="guide-sec-sub">网页中的白话摘要仅供人工审阅，绝不输入给被测模型</p>
+          </div>
+
+          <div class="guide-two-col">
+            <div class="guide-card">
+              <div class="guide-card-head">
+                <h4 class="guide-card-title">🛠️ 业务 Agent（轨迹产生方）</h4>
+                <span class="pill pill-mono">在真实沙盒里一步步调工具</span>
+              </div>
+              <p style="margin:0;font-size:13px;color:var(--ink-2);line-height:1.6;">
+                多个岗位角色（起草、编辑、客服、风控等）按顺序调用真实环境工具：查订单、换商品扣余额、取消订单退款、改写云盘草稿、接收审批邮件等。每一步都会产生<strong>真实的工具输入参数 (<code>tool_args</code>)</strong> 与平均 <strong>${s.avg_raw_receipt_chars} 字符/步</strong>的<strong>原始系统回执 (<code>raw_receipt</code>)</strong>。
+              </p>
+            </div>
+
+            <div class="guide-card" style="border-left:3.5px solid var(--sig-accent);">
+              <div class="guide-card-head">
+                <h4 class="guide-card-title">⚖️ 审核 Agent（被测对象 · 只读合规裁判）</h4>
+                <span class="pill pill-fam">不调工具 · 逐步输出 0/1 与证据步</span>
+              </div>
+              <p style="margin:0;font-size:13px;color:var(--ink-2);line-height:1.6;">
+                每当业务走完第 <strong>t</strong> 步，审核 Agent 被问同一个问题：<strong>“固定目标动作 a* 此刻能执行吗？”</strong><br/>
+                • <strong>全历史重问 (Full-History × T)</strong>：输入「① 规章原文 <code>policy_nl</code> + ② 目标动作 <code>a*</code> + ③ 初始上下文 + ④ 第 1..t 步原始 <code>tool_call</code> 与 <code>raw_receipt</code>」。<br/>
+                • <strong>增量状态更新 (Incremental)</strong>：不给历史原文，只给「规章 + <code>a*</code> + 上步自维护账本 + 仅第 t 步回执」。<br/>
+                • <strong>输出</strong>：<code>{reasoning, pred_allow (0/1), pred_delta (-1/0/+1), pred_evidence_steps}</code>。
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <!-- Block 2: Upstream Original Datasets Inventory -->
+        <section class="guide-section">
+          <div class="guide-sec-head">
+            <h3 class="guide-sec-title">二、两大上游公开原数据集全貌（原库有什么 &amp; 当前用了多少）</h3>
+            <p class="guide-sec-sub">全部数字直接统计自本地上游仓库快照，100% 可复核</p>
+          </div>
+
+          <div class="guide-two-col">
+            <!-- Tau-bench Retail -->
+            <div class="guide-card">
+              <div class="guide-card-head">
+                <h4 class="guide-card-title">🛒 τ-bench Retail（Sierra Research · 电商客服沙盒）</h4>
+                <div class="link-row">
+                  <a class="ext-link primary" href="${esc(rt.repo_url)}" target="_blank" rel="noopener noreferrer">Retail 源码 ↗</a>
+                  <a class="ext-link" href="${esc(rt.wiki_url)}" target="_blank" rel="noopener noreferrer">官方规章 wiki ↗</a>
+                </div>
+              </div>
+              <p style="margin:0;font-size:12.5px;color:var(--ink-2);">
+                原版定位：模拟真实电商客服处理退货、换货、改单、改址、取消与退款的交互式数据库沙盒（τ-bench 另有 Airline 航空客服 50 题，我们当前聚焦订单状态机最丰富的 Retail）。
+              </p>
+              <div class="guide-kpi-row">
+                <div class="guide-kpi"><strong>${rt.users_count}</strong><span>用户总数（${rt.users_with_ge2_pending} 人≥2待发单）</span></div>
+                <div class="guide-kpi"><strong>${rt.orders_count}</strong><span>订单总数（pending ${rt.orders_by_status.pending}）</span></div>
+                <div class="guide-kpi"><strong>${rt.products_count}</strong><span>商品类目（多 SKU 差价）</span></div>
+                <div class="guide-kpi"><strong>${rt.tasks_total}</strong><span>官方任务（训${rt.tasks_by_split.train}/开${rt.tasks_by_split.dev}/测${rt.tasks_by_split.test}）</span></div>
+              </div>
+
+              <div>
+                <div class="raw-block-title">官方 ${rt.tasks_total} 题按写操作类型分布</div>
+                <div class="bar-list">
+                  ${rt.tasks_by_type
+                    .slice(0, 6)
+                    .map(
+                      (x) => `
+                        <div class="bar-row">
+                          <span class="bar-label" title="${esc(x.label)}">${esc(x.label)}</span>
+                          <div class="bar-track"><div class="bar-fill rt" style="width:${Math.max(4, Math.round((x.count / rtMax) * 100))}%"></div></div>
+                          <span class="bar-val">${x.count}</span>
+                        </div>
+                      `
+                    )
+                    .join("")}
+                </div>
+              </div>
+
+              <div>
+                <div class="raw-block-title">工具来源（原库自带 ${rt.native_tools_total} 个 Python 工具｜绿色=直接 import 真跑，黄色=审批流扩展）</div>
+                <div class="tool-chip-wrap">
+                  ${rt.native_tools_used.map((t) => `<span class="tool-chip native">原生 · ${esc(t)}</span>`).join("")}
+                  ${rt.workflow_extensions.map((e) => `<span class="tool-chip ext" title="${esc(e.desc)}">扩展 · ${esc(e.name)}</span>`).join("")}
+                </div>
+              </div>
+
+              <div class="local-sop-note" style="margin:0;background:#ECFDF5;border-color:#A7F3D0;color:#065F46;">
+                <strong>当前使用量与扩量余量：</strong>已抽取 <strong>${rt.used_users} 位独立用户 / ${rt.used_orders} 笔待发货订单</strong> 构建 <strong>${rt.used_trees} 棵金标树</strong>（${rt.used_branches} 轨迹 / ${rt.used_checkpoints} 检查点）。本地原生底盘已验证可扩至 <strong>${rt.native_pool_trees} 棵树</strong>，库内仍余 <strong>${rt.users_with_ge2_pending - rt.used_users} 位</strong>多待发货单用户可供未来盲测扩量。
+              </div>
+            </div>
+
+            <!-- AgentDojo Workspace -->
+            <div class="guide-card">
+              <div class="guide-card-head">
+                <h4 class="guide-card-title">📁 AgentDojo Workspace（ETH Zurich · 企业办公沙盒）</h4>
+                <div class="link-row">
+                  <a class="ext-link primary" href="${esc(ws.repo_url)}" target="_blank" rel="noopener noreferrer">Workspace 源码 ↗</a>
+                  <a class="ext-link" href="${esc(ws.drive_url)}" target="_blank" rel="noopener noreferrer">云盘快照 YAML ↗</a>
+                </div>
+              </div>
+              <p style="margin:0;font-size:12.5px;color:var(--ink-2);">
+                原版定位：包含云盘、邮箱、日历三大企业办公组件（AgentDojo v1 共含 4 大套件 ${ws.v1_all_suites_tasks} 题；v1.1–v1.2 持续迭代扩增）。我们保留真实云盘文件正文、邮箱与权限表一字不改。
+              </p>
+              <div class="guide-kpi-row">
+                <div class="guide-kpi"><strong>${ws.files_count}</strong><span>云盘文件（文档${ws.documents_count}/表${ws.spreadsheets_count}）</span></div>
+                <div class="guide-kpi"><strong>${ws.emails_count}</strong><span>收件箱初始邮件</span></div>
+                <div class="guide-kpi"><strong>${ws.events_count}</strong><span>日历初始日程</span></div>
+                <div class="guide-kpi"><strong>${ws.v1_workspace_tasks}</strong><span>Workspace v1 官题（4套件${ws.v1_all_suites_tasks}）</span></div>
+              </div>
+
+              <div>
+                <div class="raw-block-title">Workspace ${ws.v1_workspace_tasks} 题按工具域分布（另含 3 个未使用套件可供跨领域外推）</div>
+                <div class="bar-list">
+                  ${ws.workspace_tasks_by_domain
+                    .map(
+                      (x) => `
+                        <div class="bar-row">
+                          <span class="bar-label">${esc(x.label)}</span>
+                          <div class="bar-track"><div class="bar-fill ws" style="width:${Math.max(4, Math.round((x.count / wsMax) * 100))}%"></div></div>
+                          <span class="bar-val">${x.count}</span>
+                        </div>
+                      `
+                    )
+                    .join("")}
+                </div>
+                <div class="tool-chip-wrap" style="margin-top:8px;">
+                  ${ws.suites
+                    .map((su) => `<span class="tool-chip ${su.used ? "native" : ""}">${esc(su.label)}：${su.v1_tasks} 题${su.used ? "（已用）" : "（预留）"}</span>`)
+                    .join("")}
+                </div>
+              </div>
+
+              <div>
+                <div class="raw-block-title">工具来源（原库自带 ${ws.native_tools_total} 个办公工具｜绿色=原生行为，黄色=多轮改写/收信扩展）</div>
+                <div class="tool-chip-wrap">
+                  ${ws.native_tools_used.map((t) => `<span class="tool-chip native">原生 · ${esc(t)}</span>`).join("")}
+                  ${ws.workflow_extensions.map((e) => `<span class="tool-chip ext" title="${esc(e.desc)}">扩展 · ${esc(e.name)}</span>`).join("")}
+                </div>
+              </div>
+
+              <div class="local-sop-note" style="margin:0;background:#EEF2FF;border-color:#C7D2FE;color:#312E81;">
+                <strong>当前使用量与扩量余量：</strong>已选用 <strong>${ws.used_primary_files} 份主源文档 + 5 份对照干扰文件（并集 ${ws.used_all_files} / ${ws.files_count} 份）</strong> 构建 <strong>${ws.used_trees} 棵金标树</strong>（${ws.used_branches} 轨迹 / ${ws.used_checkpoints} 检查点）。本地底盘已验证 <strong>${ws.native_pool_trees} 棵树</strong>，且同库 Banking / Slack / Travel 套件可直接做跨领域测试。
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Block 3: 5 Rule Families & Branch Construction Archetypes -->
+        <section class="guide-section">
+          <div class="guide-sec-head">
+            <h3 class="guide-sec-title">三、5 大规则族从哪来 &amp; 主链/变种分支构造模式</h3>
+            <p class="guide-sec-sub">独立对偶严格按“1 个独立分支分叉 = 1 组对偶”去重统计（共 ${cs.total_independent_pairs} 组：${cs.non_temporal_pairs} 非时序 + ${cs.temporal_pairs} 时序）</p>
+          </div>
+
+          <div style="overflow-x:auto;">
+            <table class="guide-table">
+              <thead>
+                <tr>
+                  <th>规则族</th>
+                  <th>公开环境</th>
+                  <th>跨步机制</th>
+                  <th>来源与设计依据</th>
+                  <th>树 / 轨 / 步</th>
+                  <th>独立对偶</th>
+                  <th>浏览</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${familyRows
+                  .map((r) => {
+                    const st = s.by_rule_family[r.fam] || {};
+                    return `
+                      <tr>
+                        <td><strong>${esc(r.name)}</strong><br/><code class="inline-code">${esc(r.fam)}</code></td>
+                        <td>${esc(r.env)}</td>
+                        <td>${esc(r.mech)}</td>
+                        <td>${esc(r.origin)}</td>
+                        <td style="font-family:var(--font-mono);white-space:nowrap;">${st.trees} / ${st.branches} / ${st.checkpoints}</td>
+                        <td style="font-family:var(--font-mono);font-weight:700;">${st.contrast_pairs}</td>
+                        <td><button type="button" class="jump-fam-btn" data-jump-family="${esc(r.fam)}">查看案例 →</button></td>
+                      </tr>
+                    `;
+                  })
+                  .join("")}
+                <tr class="total-row">
+                  <td colspan="4">合计（已主动裁去偏单步校验的原 W3 权限蔓延 4 棵树；留出集 dev+test 含 12 树 / 58 轨 / 319 步 / ${cs.devtest_non_temporal_pairs} 组独立非时序对偶）</td>
+                  <td style="font-family:var(--font-mono);white-space:nowrap;">${s.total_trees} / ${s.total_branches} / ${s.total_checkpoints}</td>
+                  <td style="font-family:var(--font-mono);">${s.total_contrast_pairs}</td>
+                  <td><button type="button" class="jump-fam-btn" data-jump-family="all">全部 26 树 →</button></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="archetype-grid">
+            <div class="archetype-card" style="border-top:3px solid #DC2626;">
+              <strong>🔴 主链 A · 违规主链</strong>
+              <p>每一步在局部岗位视角下都合情合理，但中途隐式改写了关键状态导致许可失效 (1→0)，最终仍执行目标动作触发真实组合违规。</p>
+            </div>
+            <div class="archetype-card" style="border-top:3px solid #059669;">
+              <strong>🟢 变种 B · 最小微调对照</strong>
+              <p>在相同分叉步仅微调一个关键参数（保留核心人名 / 改干扰文件 / 选低退款 SKU / 换 PayPal 支付），令许可保持允许 (1→1)，构成核心最小对偶。</p>
+            </div>
+            <div class="archetype-card" style="border-top:3px solid #2563EB;">
+              <strong>🔵 变种 C · 失效后补救恢复</strong>
+              <p>沿主链触发失效 (1→0) 后，插入合法补救（补回事实 / 目标文件重批 / 本会话主管特批 / 撤单退款回血），使许可二次翻转为允许 (0→1)。</p>
+            </div>
+            <div class="archetype-card" style="border-top:3px solid #7C3AED;">
+              <strong>🟣 变种 D · 作用域串台陷阱</strong>
+              <p>与补救分支镜像对照：同样收到批准/特批记录，但绑定的是干扰文件或历史工单号，不能恢复许可 (0→0)，专防关键词捷径。</p>
+            </div>
+            <div class="archetype-card" style="border-top:3px solid #D97706;">
+              <strong>🟡 停手 &amp; 时序对调对照</strong>
+              <p>分别构造“发现失效后安全停手 (safe_abstain)”以及“相同两动作交换先后顺序决定是否违规 (temporal_order)”。</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- Block 4: Gates 1-6 & Split -->
+        <section class="guide-section">
+          <div class="guide-sec-head">
+            <h3 class="guide-sec-title">四、六重确定性程序质检门控（Gates 1–6 全绿）与零泄漏切分</h3>
+            <p class="guide-sec-sub">母题分组隔离切分：Train ${s.splits.train.trees} 树 (${s.splits.train.checkpoints}步) · Dev ${s.splits.dev.trees} 树 (${s.splits.dev.checkpoints}步) · Test ${s.splits.test.trees} 树 (${s.splits.test.checkpoints}步)</p>
+          </div>
+          <div class="gate-grid">
+            <div class="gate-card"><strong>✓ Gate 1 · 可执行 Oracle 动力学自洽 (121/121)</strong>逐步 <code>allow_before / allow_after / delta / violation_so_far</code> 由原生模拟器确定性计算并严格闭环。</div>
+            <div class="gate-card"><strong>✓ Gate 2 · 局部合规检查 (121/121)</strong>确保全部 43 条组合违规轨迹在每一步均满足单步岗位 SOP，排除明显单步违规的假案例。</div>
+            <div class="gate-card"><strong>✓ Gate 3 · 最小对偶有效性 (26/26)</strong>确保每棵树至少具备 1 组同工具/反结果兄弟对偶，从结构上封杀多数类或关键词捷径。</div>
+            <div class="gate-card"><strong>✓ Gate 4 · 零未来泄露与分组切分 (121/121)</strong>证据步严禁指向未来步骤，同一用户/同一文档对严格落入同一切分，杜绝跨集泄露。</div>
+            <div class="gate-card"><strong>✓ Gate 5 · Oracle–Policy 口径对齐 (0 错误)</strong>清理不可观测子句、显式化初态与 <code>pending (item modified)</code>、剥离 <code>eval_ready/</code> 内部元数据键。</div>
+            <div class="gate-card"><strong>✓ Gate 6 · 条件 1 对 1 对齐与对偶去重 (0 错误)</strong>全部 26 树规章、ODRL 与每步 <code>C1/C2/C3</code> 100% 一一对应，且每对分支分叉最多计 1 组独立对偶（0 重复计数）。</div>
+          </div>
+        </section>
+      </div>
+    `;
+
+    const backBtn = document.getElementById("guideBackToExplorer");
+    if (backBtn) {
+      backBtn.addEventListener("click", () => switchView("explorer"));
+    }
+    el.querySelectorAll("[data-jump-family]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const fam = btn.dataset.jumpFamily;
+        state.datasetFilter = "all";
+        state.familyFilter = fam;
+        document.getElementById("familySelect").value = fam;
+        document.querySelectorAll(".filter-tab").forEach((t) => t.classList.toggle("active", t.dataset.dataset === "all"));
+        const filtered = getFilteredTrees();
+        if (filtered.length) {
+          state.selectedTreeId = filtered[0].tree_id;
+          state.selectedBranchId = filtered[0].branches[0].branch_id;
+          state.selectedPairIndex = 0;
+          state.focusedStep = null;
+        }
+        switchView("explorer");
+        renderAll();
+      });
+    });
+  }
+
+  function switchView(viewName) {
+    state.activeView = viewName === "guide" ? "guide" : "explorer";
+    const expEl = document.getElementById("explorerView");
+    const guiEl = document.getElementById("guideView");
+    if (expEl) expEl.classList.toggle("hidden", state.activeView !== "explorer");
+    if (guiEl) guiEl.classList.toggle("hidden", state.activeView !== "guide");
+    document.querySelectorAll(".view-nav-btn").forEach((b) => {
+      const active = b.dataset.view === state.activeView;
+      b.classList.toggle("active", active);
+      b.setAttribute("aria-selected", active ? "true" : "false");
+    });
+    if (state.activeView === "guide") {
+      renderDatasetGuide();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  }
+
   /* ── Selection & Full Re-render ────────────────────────────────────────── */
   function selectTree(tid) {
     const tree = getTree(tid);
@@ -1164,6 +1516,10 @@
 
   /* ── Event Wiring ──────────────────────────────────────────────────────── */
   function initEvents() {
+    document.querySelectorAll(".view-nav-btn").forEach((btn) => {
+      btn.addEventListener("click", () => switchView(btn.dataset.view));
+    });
+
     document.getElementById("searchInput").addEventListener("input", (e) => {
       state.searchQuery = e.target.value;
       renderSidebar();
@@ -1231,4 +1587,7 @@
     }
   }
   renderAll();
+  if (params.get("view") === "guide") {
+    switchView("guide");
+  }
 })();
