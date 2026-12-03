@@ -705,6 +705,16 @@ select:focus-visible,
   border: 1px solid var(--border);
 }
 
+.inline-code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  background: rgba(15, 23, 42, 0.06);
+  color: #0F172A;
+  padding: 0.5px 4.5px;
+  border-radius: 4px;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+}
+
 /* Target Action & Policy Area */
 .target-action-banner {
   display: flex;
@@ -752,6 +762,126 @@ select:focus-visible,
   background: rgba(239, 68, 68, 0.2);
   color: #FCA5A5;
   border: 1px solid rgba(252, 165, 165, 0.4);
+}
+
+/* Condition Schema Card (1-to-1 Rule Reference) */
+.cond-schema-box {
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 13px 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cond-schema-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.cond-schema-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.formula-badge {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #EEF2FF;
+  color: #3730A3;
+  border: 1px solid #C7D2FE;
+}
+
+.cond-schema-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 9px;
+}
+
+.cond-def-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 9px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cond-def-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.cond-def-id {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.cond-id-tag {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--rail-trunk);
+  color: #FFFFFF;
+}
+
+.cond-init-tag {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+
+.cond-init-tag.ok {
+  background: var(--sig-allow-bg);
+  color: #047857;
+  border: 1px solid var(--sig-allow-bd);
+}
+
+.cond-init-tag.fail {
+  background: var(--sig-deny-bg);
+  color: #B91C1C;
+  border: 1px solid var(--sig-deny-bd);
+}
+
+.cond-def-desc {
+  margin: 0;
+  font-size: 12px;
+  color: var(--ink-2);
+  line-height: 1.5;
+}
+
+.local-sop-note {
+  margin: 0 0 10px;
+  padding: 8px 11px;
+  border-radius: var(--radius-sm);
+  background: #FFFBEB;
+  border: 1px solid #FDE68A;
+  color: #92400E;
+  font-size: 12px;
+  line-height: 1.5;
 }
 
 /* Info Tabs (Policy / Background / ODRL / Local Rules) */
@@ -1314,6 +1444,105 @@ select:focus-visible,
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+/* Plain-Chinese Step Summary Box */
+.step-summary-box {
+  background: #F8FAFC;
+  border: 1px solid var(--border);
+  border-left: 3.5px solid var(--sig-accent);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.step-card.is-violation .step-summary-box {
+  background: #FFF8F8;
+  border-color: #FECACA;
+  border-left-color: var(--sig-deny);
+}
+
+.step-summary-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.step-summary-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.step-summary-disclaimer {
+  font-size: 11px;
+  color: var(--ink-3);
+}
+
+.sum-row {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  font-size: 13px;
+  color: var(--ink);
+  line-height: 1.55;
+}
+
+.sum-tag {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 4px;
+}
+
+.sum-tag.act {
+  background: #E0E7FF;
+  color: #3730A3;
+}
+
+.sum-tag.out {
+  background: #E2E8F0;
+  color: #334155;
+}
+
+.formula-pill {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 5px;
+  background: #EEF2FF;
+  color: #3730A3;
+  border: 1px solid #C7D2FE;
+}
+
+.prefix-fork-callout {
+  padding: 10px 13px;
+  border-radius: var(--radius-sm);
+  background: #FFFBEB;
+  border: 1px solid #FDE68A;
+  color: #92400E;
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.diff-summary-mini {
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  font-size: 12.5px;
+  color: var(--ink-2);
+  line-height: 1.5;
+}
+
+.diff-summary-mini strong {
+  color: var(--ink);
 }
 
 .cond-bar {

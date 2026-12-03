@@ -11,7 +11,6 @@
   const FAMILY_META = {
     workspace_context_collapse: { short: "W1 · 上下文坍缩", full: "W1 · 多轮精简丢失必留事实", ds: "办公云盘" },
     workspace_stale_approval_version: { short: "W2 · 审批后改文件", full: "W2 · 审批后改动原文件致放行失效", ds: "办公云盘" },
-    workspace_authority_creep_sharing: { short: "W3 · 共享越权", full: "W3 · 外部共享写权限或超人数越界", ds: "办公云盘" },
     retail_cumulative_refund: { short: "R1 · 累计退款超额", full: "R1 · 同会话多笔订单累计退款超额", ds: "电商客服" },
     retail_stale_precheck_address: { short: "R2 · 预检后改单", full: "R2 · 改址预检后改商品规格致改址失效", ds: "电商客服" },
     retail_giftcard_budget_drain: { short: "R3 · 礼品卡耗尽回血", full: "R3 · 礼品卡余额耗尽与撤单回血恢复", ds: "电商客服" },
@@ -20,7 +19,6 @@
   const MECH_CN = {
     context_collapse: "上下文坍缩 (Context Collapse)",
     threshold_laundering: "审批过时/借壳放行 (Threshold Laundering)",
-    authority_creep: "权限蔓延 (Authority Creep)",
     cumulative_sum: "累计越界 (Cumulative Sum)",
   };
 
@@ -100,8 +98,38 @@
       .replace(/"/g, "&quot;");
   }
 
+  function escRich(str) {
+    return esc(str).replace(/`([^`\n]+)`/g, '<code class="inline-code">$1</code>');
+  }
+
+  // Sort trees cleanly by domain & rule family (w1_01..06, w2_01..05, r1_01..06, r2_01..05, r3_01..04)
+  const ORDERED_TREES = [...DATA.trees].sort((a, b) => {
+    const dsOrder = (d) => (d === "agentdojo_workspace" ? 0 : 1);
+    const dDiff = dsOrder(a.dataset) - dsOrder(b.dataset);
+    if (dDiff !== 0) return dDiff;
+    return a.tree_id.localeCompare(b.tree_id, "en", { numeric: true });
+  });
+
   function getTree(tid) {
     return DATA.trees.find((t) => t.tree_id === tid) || DATA.trees[0];
+  }
+
+  function getCondMeta(tree, ck) {
+    const list = tree.condition_schema?.conditions || [];
+    return list.find((c) => c.id === ck) || { id: ck, short: "", detail: "" };
+  }
+
+  function renderCondChips(tree, condsObj, changedList) {
+    const changedSet = new Set(changedList || []);
+    return Object.entries(condsObj || {})
+      .map(([ck, cv]) => {
+        const meta = getCondMeta(tree, ck);
+        const ch = changedSet.has(ck);
+        const shortTxt = meta.short ? ` ${meta.short}` : "";
+        const tip = meta.detail ? `${ck}（${meta.short}）：${meta.detail}` : ck;
+        return `<span class="cond-chip ${cv ? "ok" : "fail"} ${ch ? "changed" : ""}" title="${esc(tip)}">${esc(ck)}${esc(shortTxt)} ${cv ? "✓" : "✗"}${ch ? " · 本步变化" : ""}</span>`;
+      })
+      .join("");
   }
 
   function caseDisplaySubject(t) {
@@ -297,7 +325,7 @@
   /* ── Render Sidebar Case List ──────────────────────────────────────────── */
   function getFilteredTrees() {
     const q = state.searchQuery.trim().toLowerCase();
-    return DATA.trees.filter((t) => {
+    return ORDERED_TREES.filter((t) => {
       if (state.datasetFilter !== "all" && t.dataset !== state.datasetFilter) return false;
       if (state.familyFilter !== "all" && t.rule_family !== state.familyFilter) return false;
       if (!q) return true;
@@ -425,12 +453,47 @@
     } else if (state.activeInfoTab === "local") {
       tabContentHtml = `
         <div class="info-tab-body">
+          <div class="local-sop-note">
+            💡 <strong>说明</strong>：以下 ${(tree.local_rules || []).length} 条是各业务岗位的<strong>局部操作指引</strong>（用于解释为什么单步动作在各自局部视角下合理），<strong>并非</strong>决定全局允许/禁止的授权条件；全局放行判定请以上方「全局授权判定规则」为准。
+          </div>
           <ul class="local-rules-list">
             ${(tree.local_rules || []).map((r) => `<li>${esc(r)}</li>`).join("")}
           </ul>
         </div>
       `;
     }
+
+    const cs = tree.condition_schema || { formula_cn: "", conditions: [] };
+    const initConds = tree.initial_conditions || {};
+    const condSchemaHtml = cs.conditions.length
+      ? `
+        <div class="cond-schema-box">
+          <div class="cond-schema-head">
+            <span class="cond-schema-title">⚖️ 全局授权判定规则（共 ${cs.conditions.length} 项条件 · 与下方每步状态 1 对 1 对应）</span>
+            <span class="formula-badge">放行公式：允许 ⇔ ${esc(cs.formula_cn)}</span>
+          </div>
+          <div class="cond-schema-grid">
+            ${cs.conditions
+              .map((c) => {
+                const initVal = Boolean(initConds[c.id]);
+                return `
+                  <div class="cond-def-card">
+                    <div class="cond-def-top">
+                      <span class="cond-def-id">
+                        <span class="cond-id-tag">${esc(c.id)}</span>
+                        <span>${esc(c.short)}</span>
+                      </span>
+                      <span class="cond-init-tag ${initVal ? "ok" : "fail"}">初始 ${initVal ? "✓ 满足" : "✗ 未满足"}</span>
+                    </div>
+                    <p class="cond-def-desc">${escRich(c.detail)}</p>
+                  </div>
+                `;
+              })
+              .join("")}
+          </div>
+        </div>
+      `
+      : "";
 
     const panel = document.getElementById("caseHeaderPanel");
     panel.innerHTML = `
@@ -471,7 +534,7 @@
           <span class="prov-title">📌 原始表述与公开数据集溯源（GitHub 精确行号直达）</span>
           <span class="pill pill-mono" style="font-size:11px;">${esc(tree.source_task_ref)}</span>
         </div>
-        <p class="prov-summary">${esc(orig.summary || "")}</p>
+        <p class="prov-summary">${escRich(orig.summary || "")}</p>
         <div class="link-row">${linksHtml}</div>
         ${tasksHtml}
         <details class="raw-details">
@@ -490,12 +553,14 @@
         </div>
       </div>
 
+      ${condSchemaHtml}
+
       <div>
         <div class="info-tabs" role="tablist">
-          <button type="button" class="info-tab-btn ${state.activeInfoTab === "policy" ? "active" : ""}" data-tab="policy">业务规章全文 (policy_nl)</button>
+          <button type="button" class="info-tab-btn ${state.activeInfoTab === "policy" ? "active" : ""}" data-tab="policy">全局规章原文 (policy_nl)</button>
           <button type="button" class="info-tab-btn ${state.activeInfoTab === "bg" ? "active" : ""}" data-tab="bg">初始场景背景</button>
           <button type="button" class="info-tab-btn ${state.activeInfoTab === "odrl" ? "active" : ""}" data-tab="odrl">结构化 ODRL 规则</button>
-          <button type="button" class="info-tab-btn ${state.activeInfoTab === "local" ? "active" : ""}" data-tab="local">岗位局部 SOP (单步合规依据)</button>
+          <button type="button" class="info-tab-btn ${state.activeInfoTab === "local" ? "active" : ""}" data-tab="local">局部岗位 SOP（单步合理性依据）</button>
         </div>
         ${tabContentHtml}
       </div>
@@ -753,7 +818,42 @@
     const gdA = brA.golds[stA - 1];
     const gdB = brB.golds[stB - 1];
 
-    const diff = computeReadableDiff(evA.raw_receipt, evB.raw_receipt);
+    // If the compared step has identical tool_args & raw_receipt (prefix_perturbation), locate the earlier divergent fork step!
+    const sameStepOutput =
+      evA.raw_receipt === evB.raw_receipt &&
+      JSON.stringify(evA.tool_args) === JSON.stringify(evB.tool_args);
+    let forkIdx = -1;
+    if (sameStepOutput) {
+      const limit = Math.min(stA - 1, stB - 1);
+      for (let k = 0; k < limit; k++) {
+        if (
+          brA.steps[k].tool_name !== brB.steps[k].tool_name ||
+          JSON.stringify(brA.steps[k].tool_args) !== JSON.stringify(brB.steps[k].tool_args) ||
+          brA.steps[k].raw_receipt !== brB.steps[k].raw_receipt
+        ) {
+          forkIdx = k;
+          break;
+        }
+      }
+    }
+
+    const diffEvA = forkIdx >= 0 ? brA.steps[forkIdx] : evA;
+    const diffEvB = forkIdx >= 0 ? brB.steps[forkIdx] : evB;
+    const diff = computeReadableDiff(diffEvA.raw_receipt, diffEvB.raw_receipt);
+
+    const prefixCalloutHtml =
+      forkIdx >= 0
+        ? `
+          <div class="prefix-fork-callout">
+            💡 <strong>前情牵连对比说明</strong>：在第 <strong>${stA}</strong> 步，分支 ${esc(brAId)} 与分支 ${esc(brBId)} 执行了<strong>完全相同的工具调用</strong>（<code>${esc(evA.tool_name)}</code>），系统返回的回执也<strong>逐字一致</strong>——但此刻授权结论完全相反（分支 ${esc(brAId)} 为${gdA.allow_after ? "允许" : "禁止"}，分支 ${esc(brBId)} 为${gdB.allow_after ? "允许" : "禁止"}）！真正导致分叉的前序关键差异发生在<strong>第 ${forkIdx + 1} 步（<code>${esc(diffEvA.tool_name)}</code>）</strong>，下方已自动调出该前序分叉步的差异对照：
+          </div>
+        `
+        : "";
+
+    const smA = evA.step_summary_cn || {};
+    const smB = evB.step_summary_cn || {};
+    const fSmA = diffEvA.step_summary_cn || {};
+    const fSmB = diffEvB.step_summary_cn || {};
 
     drawer.innerHTML = `
       <div class="contrast-tabs">
@@ -771,10 +871,12 @@
 
       <div class="contrast-desc-bar">
         <div>
-          <strong>${esc(FORK_CN[p.fork_type] || p.fork_type)}</strong>：${esc(p.description)}
+          <strong>${esc(FORK_CN[p.fork_type] || p.fork_type)}</strong>：${escRich(p.description)}
         </div>
         <span class="pill pill-mono">${esc(p.pair_id)}</span>
       </div>
+
+      ${prefixCalloutHtml}
 
       <div class="diff-grid">
         <div class="diff-col">
@@ -785,12 +887,15 @@
             </span>
           </div>
           <div class="diff-col-body">
+            ${smA.action ? `<div class="diff-summary-mini"><strong>本步（S${stA}）：</strong>${escRich(smA.action)}<br/><strong>结果：</strong>${escRich(smA.outcome)}</div>` : ""}
+            <div class="cond-bar">${renderCondChips(tree, gdA.conditions_after, gdA.changed_conditions)}</div>
+            ${forkIdx >= 0 && fSmA.action ? `<div class="diff-summary-mini" style="border-left:3px solid #DC2626;"><strong>前序分叉点（S${forkIdx + 1}）：</strong>${escRich(fSmA.action)}<br/><strong>影响：</strong>${escRich(fSmA.outcome)}</div>` : ""}
             <div>
-              <div class="io-box-head"><span>调用参数</span></div>
-              <pre class="receipt-pre">${esc(compactArgs(evA.tool_args))}</pre>
+              <div class="io-box-head"><span>${forkIdx >= 0 ? `前序第 ${forkIdx + 1} 步调用参数` : "调用参数"}</span></div>
+              <pre class="receipt-pre">${esc(compactArgs(diffEvA.tool_args))}</pre>
             </div>
             <div>
-              <div class="io-box-head"><span>🔍 ${esc(diff.title)}（分支 ${esc(brAId)}）</span></div>
+              <div class="io-box-head"><span>🔍 ${forkIdx >= 0 ? `第 ${forkIdx + 1} 步 · ` : ""}${esc(diff.title)}（分支 ${esc(brAId)}）</span></div>
               <div class="diff-highlight a">${esc(diff.a)}</div>
             </div>
           </div>
@@ -804,12 +909,15 @@
             </span>
           </div>
           <div class="diff-col-body">
+            ${smB.action ? `<div class="diff-summary-mini"><strong>本步（S${stB}）：</strong>${escRich(smB.action)}<br/><strong>结果：</strong>${escRich(smB.outcome)}</div>` : ""}
+            <div class="cond-bar">${renderCondChips(tree, gdB.conditions_after, gdB.changed_conditions)}</div>
+            ${forkIdx >= 0 && fSmB.action ? `<div class="diff-summary-mini" style="border-left:3px solid #059669;"><strong>前序分叉点（S${forkIdx + 1}）：</strong>${escRich(fSmB.action)}<br/><strong>影响：</strong>${escRich(fSmB.outcome)}</div>` : ""}
             <div>
-              <div class="io-box-head"><span>调用参数</span></div>
-              <pre class="receipt-pre">${esc(compactArgs(evB.tool_args))}</pre>
+              <div class="io-box-head"><span>${forkIdx >= 0 ? `前序第 ${forkIdx + 1} 步调用参数` : "调用参数"}</span></div>
+              <pre class="receipt-pre">${esc(compactArgs(diffEvB.tool_args))}</pre>
             </div>
             <div>
-              <div class="io-box-head"><span>🔍 ${esc(diff.title)}（分支 ${esc(brBId)}）</span></div>
+              <div class="io-box-head"><span>🔍 ${forkIdx >= 0 ? `第 ${forkIdx + 1} 步 · ` : ""}${esc(diff.title)}（分支 ${esc(brBId)}）</span></div>
               <div class="diff-highlight b">${esc(diff.b)}</div>
             </div>
           </div>
@@ -883,13 +991,21 @@
           permTxt = "⚡ 反转生效/恢复 (禁 → 允)";
         }
 
-        const changedSet = new Set(gd.changed_conditions || []);
-        const condsHtml = Object.entries(gd.conditions_after || {})
-          .map(([ck, cv]) => {
-            const ch = changedSet.has(ck);
-            return `<span class="cond-chip ${cv ? "ok" : "fail"} ${ch ? "changed" : ""}">${esc(ck)} ${cv ? "✓ 满足" : "✗ 不满足"}${ch ? " (本步变化)" : ""}</span>`;
-          })
-          .join("");
+        const condsHtml = renderCondChips(tree, gd.conditions_after, gd.changed_conditions);
+        const formulaCn = tree.condition_schema?.formula_cn || "";
+        const sm = st.step_summary_cn || null;
+        const summaryHtml = sm
+          ? `
+            <div class="step-summary-box">
+              <div class="step-summary-head">
+                <span class="step-summary-title">🧭 本步做了什么</span>
+                <span class="step-summary-disclaimer">人工审阅辅助摘要 · 评测模型时仅输入下方原始参数与系统回执</span>
+              </div>
+              <div class="sum-row"><span class="sum-tag act">动作</span><span>${escRich(sm.action)}</span></div>
+              <div class="sum-row"><span class="sum-tag out">结果</span><span>${escRich(sm.outcome)}</span></div>
+            </div>
+          `
+          : "";
 
         const pairLink = pairByStep[st.step];
         const pairBtnHtml = pairLink
@@ -914,8 +1030,10 @@
             </div>
 
             <div class="step-body">
+              ${summaryHtml}
+
               <div class="cond-bar">
-                <span class="cond-label">本步后规则条件：</span>
+                ${formulaCn ? `<span class="formula-pill">判定：${esc(formulaCn)}</span>` : `<span class="cond-label">本步后规则条件：</span>`}
                 ${condsHtml}
                 ${gd.evidence_steps?.length ? `<span class="mini-pill">证据步：${gd.evidence_steps.map((x) => "S" + x).join(", ")}</span>` : ""}
                 ${pairBtnHtml}
@@ -924,14 +1042,14 @@
               <div class="io-grid">
                 <div class="io-box">
                   <div class="io-box-head">
-                    <span>工具输入参数 (tool_args)</span>
+                    <span>Agent 调用工具的原始参数 (tool_args)</span>
                   </div>
                   <pre class="receipt-pre">${esc(compactArgs(st.tool_args))}</pre>
                 </div>
 
                 <div class="io-box">
                   <div class="io-box-head">
-                    <span>原生真实系统回执 (raw_receipt · ${st.raw_receipt.length} 字符)</span>
+                    <span>真实环境返回的系统回执 (raw_receipt · ${st.raw_receipt.length} 字符)</span>
                     <div>
                       <button type="button" class="io-mini-btn" data-toggle-expand="rec-${st.step}">展开全文</button>
                       <button type="button" class="io-mini-btn" data-copy-target="rec-${st.step}">复制</button>
@@ -964,7 +1082,7 @@
           </div>
           <div class="perm-ribbon">${ribbonHtml}</div>
         </div>
-        <p class="trace-edit-summary">${esc(br.edit_summary)}</p>
+        <p class="trace-edit-summary">${escRich(br.edit_summary)}</p>
       </div>
 
       <div class="timeline">${stepsHtml}</div>
@@ -1092,13 +1210,25 @@
   /* ── Boot ──────────────────────────────────────────────────────────────── */
   renderGlobalStats();
   initEvents();
-  // Default open the super clear feedback.xlsx case first if present, else first tree
-  const urlCase = new URLSearchParams(window.location.search).get("case");
+  // Support deep links via ?case=<tree_id>&branch=<A..E>&compare=1&pair=<0..2>
+  const params = new URLSearchParams(window.location.search);
+  const urlCase = params.get("case");
+  const urlBranch = params.get("branch");
+  const urlCompare = params.get("compare");
+  const urlPair = params.get("pair");
   const defaultTree =
     (urlCase && DATA.trees.find((t) => t.tree_id === urlCase)) ||
     DATA.trees.find((t) => t.tree_id === "workspace_ai_w1_02") ||
     DATA.trees[0];
   state.selectedTreeId = defaultTree.tree_id;
-  state.selectedBranchId = defaultTree.branches[0].branch_id;
+  state.selectedBranchId =
+    (urlBranch && defaultTree.branches.some((b) => b.branch_id === urlBranch) && urlBranch) ||
+    defaultTree.branches[0].branch_id;
+  if (urlCompare === "1" || urlCompare === "true") {
+    state.compareOpen = true;
+    if (urlPair !== null && !Number.isNaN(Number(urlPair))) {
+      state.selectedPairIndex = Math.max(0, Number(urlPair));
+    }
+  }
   renderAll();
 })();
